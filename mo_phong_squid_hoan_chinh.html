@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô phỏng Tương tác SQUID RF & DC - Premium Dashboard</title>
+    <style>
+        :root {
+            --bg-color: #090d16;
+            --card-bg: #111827;
+            --card-border: #1f2937;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            
+            --color-dc: #38bdf8;       /* Xanh dương - DC Bias */
+            --color-rf: #f43f5e;       /* Đỏ hoa hồng - RF */
+            --color-forward: #eab308;  /* Vàng - Tín hiệu tiến */
+            --color-feedback: #22c55e; /* Xanh lá - Phản hồi FLL */
+            --color-grid: #1f2937;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            padding: 24px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Top Header Area */
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .dashboard-title h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            background: linear-gradient(to right, #f3f4f6, #9ca3af);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .dashboard-title p {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .btn-reset {
+            background-color: var(--card-border);
+            border: 1px solid #374151;
+            color: var(--text-main);
+            padding: 8px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        .btn-reset:hover {
+            background-color: #2d3748;
+            border-color: #4b5563;
+        }
+
+        /* Legend Navigation Bar */
+        .legend-bar {
+            display: flex;
+            gap: 20px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-size: 13px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 500;
+        }
+
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            box-shadow: 0 0 8px currentColor;
+        }
+
+        /* Main Workspace Split Layout */
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 1024px) {
+            .workspace-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        .system-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            position: relative;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        }
+
+        .system-card h2 {
+            font-size: 16px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .system-tag {
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .tag-rf { background-color: rgba(244, 63, 94, 0.15); color: var(--color-rf); border: 1px solid rgba(244, 63, 94, 0.3); }
+        .tag-dc { background-color: rgba(56, 189, 248, 0.15); color: var(--color-dc); border: 1px solid rgba(56, 189, 248, 0.3); }
+
+        .canvas-wrapper {
+            background-color: #070a12;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+        }
+
+        /* Oscilloscope Display Areas */
+        .oscilloscope-section {
+            background-color: #070a12;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .scope-metrics {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px dashed var(--color-grid);
+            padding-bottom: 8px;
+        }
+
+        .metric-box {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .metric-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .metric-value {
+            font-size: 18px;
+            font-weight: 700;
+            font-family: monospace;
+        }
+        .val-flux { color: #f43f5e; }
+        .val-vout { color: #38bdf8; }
+
+        /* Control Unit Fixed at Bottom */
+        .control-panel {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 24px;
+            box-shadow: 0 -10px 15px -3px rgba(0, 0, 0, 0.3);
+            margin-top: auto;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex: 1;
+            min-width: 280px;
+        }
+
+        .control-label {
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            background: #1f2937;
+            border-radius: 5px;
+            outline: none;
+            accent-color: var(--text-main);
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+            transition: transform 0.1s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .slider-value {
+            background-color: #1f2937;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 14px;
+            min-width: 45px;
+            text-align: center;
+        }
+
+        /* Custom Toggle Switch styled exactly like image */
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .switch-box {
+            position: relative;
+            width: 46px;
+            height: 24px;
+            background-color: #374151;
+            border-radius: 20px;
+            transition: background-color 0.3s;
+        }
+
+        .switch-box::after {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background-color: #ffffff;
+            top: 3px;
+            left: 3px;
+            transition: transform 0.3s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        input[type="checkbox"] {
+            display: none;
+        }
+
+        input[type="checkbox"]:checked + .switch-box {
+            background-color: var(--color-feedback);
+        }
+
+        input[type="checkbox"]:checked + .switch-box::after {
+            transform: translateX(22px);
+        }
+
+        .status-txt {
+            font-size: 13px;
+            font-weight: 600;
+            min-width: 65px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Section -->
+    <div class="dashboard-header">
+        <div class="dashboard-title">
+            <h1>Mô phỏng Động và So sánh SQUID RF & DC</h1>
+            <p>Phân tích luồng tín hiệu và Vòng lặp khóa từ thông (Flux-Locked Loop - FLL)</p>
+        </div>
+        <button class="btn-reset" onclick="resetDashboard()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+            Đặt lại mặc định
+        </button>
+    </div>
+
+    <!-- Legend/Chú giải màu sắc dòng chảy -->
+    <div class="legend-bar">
+        <div class="legend-item" style="color: var(--color-dc);"><div class="legend-dot"></div>Dòng điện Bias</div>
+        <div class="legend-item" style="color: var(--color-rf);"><div class="legend-dot"></div>Kích thích Cao tần (RF)</div>
+        <div class="legend-item" style="color: var(--color-forward);"><div class="legend-dot"></div>Tín hiệu tiến (Forward)</div>
+        <div class="legend-item" style="color: var(--color-feedback);"><div class="legend-dot"></div>Luồng Phản hồi (FLL)</div>
+    </div>
+
+    <!-- Main Workspace Block Layout -->
+    <div class="workspace-grid">
+        
+        <!-- COLUMN 1: RF SQUID SYSTEM -->
+        <div class="system-card">
+            <h2>
+                Mô phỏng khối Hệ thống RF SQUID
+                <span class="system-tag tag-rf">1 Tiếp tiếp Josephson</span>
+            </h2>
+            <div class="canvas-wrapper">
+                <canvas id="canvasSchematicRF" width="550" height="260"></canvas>
+            </div>
+            <div class="oscilloscope-section">
+                <div class="scope-metrics">
+                    <div class="metric-box">
+                        <span class="metric-label">Từ thông tổng (RF)</span>
+                        <span class="metric-value val-flux" id="rfTotalFluxTxt">0.00 Φ₀</span>
+                    </div>
+                    <div class="metric-box" style="text-align: right;">
+                        <span class="metric-label">Điện áp đầu ra Vout</span>
+                        <span class="metric-value val-vout" id="rfVoutTxt">1.00 V</span>
+                    </div>
+                </div>
+                <div class="canvas-wrapper">
+                    <canvas id="canvasOscilloscopeRF" width="518" height="150"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLUMN 2: DC SQUID SYSTEM -->
+        <div class="system-card">
+            <h2>
+                Mô phỏng khối Hệ thống DC SQUID
+                <span class="system-tag tag-dc">2 Tiếp tiếp Josephson</span>
+            </h2>
+            <div class="canvas-wrapper">
+                <canvas id="canvasSchematicDC" width="550" height="260"></canvas>
+            </div>
+            <div class="oscilloscope-section">
+                <div class="scope-metrics">
+                    <div class="metric-box">
+                        <span class="metric-label">Tổng từ thông (DC)</span>
+                        <span class="metric-value val-flux" id="dcTotalFluxTxt">0.00 Φ₀</span>
+                    </div>
+                    <div class="metric-box" style="text-align: right;">
+                        <span class="metric-label">Điện áp đầu ra Vout</span>
+                        <span class="metric-value val-vout" id="dcVoutTxt">1.00 V</span>
+                    </div>
+                </div>
+                <div class="canvas-wrapper">
+                    <canvas id="canvasOscilloscopeDC" width="518" height="150"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bottom Global Control Panel -->
+    <div class="control-panel">
+        <div class="control-group">
+            <span class="control-label">Từ trường ngoài cần đo (B_ext)</span>
+            <div class="slider-container">
+                <input type="range" id="sliderBext" min="-2" max="2" step="0.01" value="0">
+                <span class="slider-value" id="valBext">0</span>
+            </div>
+        </div>
+        
+        <label class="toggle-container">
+            <span class="control-label">Trạng thái vòng lặp FLL</span>
+            <input type="checkbox" id="toggleFLL" onchange="updateFLLStatus()">
+            <div class="switch-box"></div>
+            <span class="status-txt" id="txtFLL" style="color: var(--text-muted)">ĐANG TẮT</span>
+        </label>
+    </div>
+
+    <script>
+        // DOM Elements
+        const sliderBext = document.getElementById('sliderBext');
+        const valBext = document.getElementById('valBext');
+        const toggleFLL = document.getElementById('toggleFLL');
+        const txtFLL = document.getElementById('txtFLL');
+
+        const rfTotalFluxTxt = document.getElementById('rfTotalFluxTxt');
+        const rfVoutTxt = document.getElementById('rfVoutTxt');
+        const dcTotalFluxTxt = document.getElementById('dcTotalFluxTxt');
+        const dcVoutTxt = document.getElementById('dcVoutTxt');
+
+        // Global Simulation States
+        let bExt = 0;
+        let fllEnabled = false;
+        let timeGlobal = 0;
+
+        // Histories for Oscilloscope data rolls
+        const maxHistoryPoints = 120;
+        let rfFluxHistory = new Array(maxHistoryPoints).fill(0);
+        let rfVoutHistory = new Array(maxHistoryPoints).fill(1);
+        let dcFluxHistory = new Array(maxHistoryPoints).fill(0);
+        let dcVoutHistory = new Array(maxHistoryPoints).fill(1);
+
+        // Canvas setups
+        const cvSchemRF = document.getElementById('canvasSchematicRF');
+        const ctxSRF = cvSchemRF.getContext('2d');
+        const cvSchemDC = document.getElementById('canvasSchematicDC');
+        const ctxSDC = cvSchemDC.getContext('2d');
+
+        const cvOscRF = document.getElementById('canvasOscilloscopeRF');
+        const ctxORF = cvOscRF.getContext('2d');
+        const cvOscDC = document.getElementById('canvasOscilloscopeDC');
+        const ctxODC = cvOscDC.getContext('2d');
+
+        // Particle trackers for running paths
+        let particles = [];
+
+        function initParticles() {
+            particles = [];
+            // Adding multiple seeds along streams to look organic and rich
+            for(let i=0; i<6; i++) {
+                particles.push({ type: 'rf-excitation', progress: i / 6 });
+                particles.push({ type: 'dc-bias', progress: i / 6 });
+                particles.push({ type: 'rf-forward', progress: i / 6 });
+                particles.push({ type: 'dc-forward', progress: i / 6 });
+                particles.push({ type: 'rf-fll', progress: i / 6 });
+                particles.push({ type: 'dc-fll', progress: i / 6 });
+            }
+        }
+
+        // Control Panel Listeners
+        sliderBext.addEventListener('input', (e) => {
+            bExt = parseFloat(e.target.value);
+            valBext.innerText = bExt > 0 ? `+${bExt.toFixed(2)}` : bExt.toFixed(2);
+        });
+
+        function updateFLLStatus() {
+            fllEnabled = toggleFLL.checked;
+            if(fllEnabled) {
+                txtFLL.innerText = "ĐANG BẬT";
+                txtFLL.style.color = "var(--color-feedback)";
+            } else {
+                txtFLL.innerText = "ĐANG TẮT";
+                txtFLL.style.color = "var(--text-muted)";
+            }
+        }
+
+        function resetDashboard() {
+            sliderBext.value = 0;
+            bExt = 0;
+            valBext.innerText = "0.00";
+            toggleFLL.checked = false;
+            updateFLLStatus();
+            rfFluxHistory.fill(0);
+            rfVoutHistory.fill(1);
+            dcFluxHistory.fill(0);
+            dcVoutHistory.fill(1);
+        }
+
+        // Helper drawing assets
+        function drawSchematicBlock(ctx, x, y, w, h, text, borderCol) {
+            ctx.fillStyle = '#111827';
+            ctx.strokeStyle = borderCol || '#374151';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#f3f4f6';
+            ctx.font = '11px -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, x + w / 2, y + h / 2);
+        }
+
+        function drawJJCross(ctx, cx, cy) {
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5);
+            ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5);
+            ctx.stroke();
+            ctx.fillStyle = '#9ca3af';
+            ctx.font = '9px monospace';
+            ctx.fillText("JJ", cx, cy - 8);
+        }
+
+        function drawCoilInductor(ctx, x, y, h, loops, col) {
+            ctx.strokeStyle = col || '#9ca3af';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            let step = h / loops;
+            for (let i = 0; i < loops; i++) {
+                let cy = y + i * step + step / 2;
+                ctx.arc(x, cy, 5, -Math.PI/2, Math.PI/2, (i % 2 === 0));
+            }
+            ctx.lineTo(x, y + h);
+            ctx.stroke();
+        }
+
+        function getInterpolatedPoint(path, progress) {
+            if (path.length < 2) return {x:0, y:0};
+            let totalLen = 0;
+            let segments = [];
+            for (let i = 0; i < path.length - 1; i++) {
+                let dx = path[i+1].x - path[i].x;
+                let dy = path[i+1].y - path[i].y;
+                let len = Math.sqrt(dx*dx + dy*dy);
+                segments.push({p1: path[i], p2: path[i+1], len: len});
+                totalLen += len;
+            }
+            let targetDist = progress * totalLen;
+            let accum = 0;
+            for (let seg of segments) {
+                if (targetDist >= accum && targetDist <= accum + seg.len) {
+                    let t = (targetDist - accum) / seg.len;
+                    return {
+                        x: seg.p1.x + t * (seg.p2.x - seg.p1.x),
+                        y: seg.p1.y + t * (seg.p2.y - seg.p1.y)
+                    };
+                }
+                accum += seg.len;
+            }
+            return path[path.length - 1];
+        }
+
+        function animateFlowParticles(ctx, path, type, color, speedScale) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 4]);
+            ctx.beginPath();
+            ctx.moveTo(path[0].x, path[0].y);
+            for(let i=1; i<path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw individual running beads
+            particles.forEach(p => {
+                if(p.type === type) {
+                    p.progress += 0.004 * (speedScale || 1);
+                    if(p.progress > 1) p.progress = 0;
+                    let pt = getInterpolatedPoint(path, p.progress);
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI*2);
+                    ctx.shadowBlur = 6;
+                    ctx.shadowColor = color;
+                    ctx.fill();
+                    ctx.shadowBlur = 0; // reset
+                }
+            });
+        }
+
+        // --- RENDER SCHEMATIC FOR RF SQUID ---
+        function drawRFSchematic(phiTotalRF) {
+            ctxSRF.clearRect(0, 0, cvSchemRF.width, cvSchemRF.height);
+
+            // Cold Finger cryogenic box area
+            ctxSRF.strokeStyle = '#1f2937';
+            ctxSRF.fillStyle = 'rgba(17, 24, 39, 0.4)';
+            ctxSRF.lineWidth = 1.5;
+            ctxSRF.beginPath();
+            ctxSRF.roundRect(15, 50, 230, 180, 8);
+            ctxSRF.fill();
+            ctxSRF.stroke();
+            ctxSRF.fillStyle = '#4b5563';
+            ctxSRF.font = '10px sans-serif';
+            ctxSRF.fillText("Vỏ bọc làm lạnh", 25, 65);
+
+            // Pickup coil loop
+            ctxSRF.strokeStyle = '#9ca3af';
+            ctxSRF.lineWidth = 2;
+            ctxSRF.beginPath();
+            ctxSRF.arc(60, 140, 30, 0, Math.PI*2);
+            ctxSRF.stroke();
+            ctxSRF.fillStyle = '#9ca3af';
+            ctxSRF.fillText("Cuộn phát hiện", 25, 215);
+
+            // Link to inside loop coupler coil
+            ctxSRF.beginPath();
+            ctxSRF.moveTo(90, 135); ctxSRF.lineTo(125, 135);
+            ctxSRF.moveTo(90, 145); ctxSRF.lineTo(125, 145);
+            ctxSRF.stroke();
+            drawCoilInductor(ctxSRF, 125, 120, 40, 4, '#eab308');
+
+            // RF SQUID ring layout (1 JJ)
+            ctxSRF.strokeStyle = '#ffffff';
+            ctxSRF.lineWidth = 2.5;
+            ctxSRF.beginPath();
+            ctxSRF.arc(165, 140, 20, 0, Math.PI*2);
+            ctxSRF.stroke();
+            drawJJCross(ctxSRF, 145, 140); // 1 junction on left boundary
+            ctxSRF.fillStyle = '#ffffff';
+            ctxSRF.font = 'bold 9px sans-serif';
+            ctxSRF.fillText("RF Vòng", 165, 140);
+
+            // Tank resonant coupling circuits
+            drawCoilInductor(ctxSRF, 210, 115, 50, 5, 'var(--color-rf)');
+            // Capacitor plate drawing adjacent
+            ctxSRF.strokeStyle = 'var(--color-rf)';
+            ctxSRF.beginPath();
+            ctxSRF.moveTo(210, 115); ctxSRF.lineTo(235, 115);
+            ctxSRF.moveTo(210, 165); ctxSRF.lineTo(235, 165);
+            ctxSRF.moveTo(235, 115); ctxSRF.lineTo(235, 135);
+            ctxSRF.moveTo(235, 165); ctxSRF.lineTo(235, 145);
+            // plates
+            ctxSRF.moveTo(228, 135); ctxSRF.lineTo(242, 135);
+            ctxSRF.moveTo(228, 145); ctxSRF.lineTo(242, 145);
+            ctxSRF.stroke();
+
+            // Ground connection line
+            ctxSRF.beginPath();
+            ctxSRF.moveTo(210, 165); ctxSRF.lineTo(210, 190);
+            ctxSRF.lineTo(210, 195);
+            ctxSRF.stroke();
+
+            // Static wiring links to block elements
+            ctxSRF.strokeStyle = '#374151';
+            ctxSRF.beginPath();
+            ctxSRF.moveTo(210, 25); ctxSRF.lineTo(210, 115); // RF Input line
+            ctxSRF.moveTo(210, 90); ctxSRF.lineTo(270, 90); // to amp link line
+            ctxSRF.stroke();
+
+            // Signal flow processing block configurations
+            drawSchematicBlock(ctxSRF, 270, 70, 50, 35, "Amp", 'var(--color-forward)');
+            drawSchematicBlock(ctxSRF, 345, 70, 50, 35, "Bộ dò", 'var(--color-forward)');
+            drawSchematicBlock(ctxSRF, 430, 70, 65, 35, "Tách pha", 'var(--color-forward)');
+            drawSchematicBlock(ctxSRF, 345, 160, 70, 35, "Bộ điều chế", fllEnabled ? 'var(--color-feedback)' : '#374151');
+
+            // Wire path lines connecting outputs
+            ctxSRF.strokeStyle = '#374151';
+            ctxSRF.beginPath();
+            ctxSRF.moveTo(320, 87); ctxSRF.lineTo(345, 87);
+            ctxSRF.moveTo(395, 87); ctxSRF.lineTo(430, 87);
+            ctxSRF.moveTo(495, 87); ctxSRF.lineTo(530, 87); // Vout node line
+            ctxSRF.stroke();
+
+            // Interconnecting lines for Phase-mod loop blocks
+            ctxSRF.beginPath();
+            ctxSRF.moveTo(462, 105); ctxSRF.lineTo(462, 140); ctxSRF.lineTo(415, 140);
+            ctxSRF.stroke();
+
+            ctxSRF.fillStyle = 'var(--color-rf)';
+            ctxSRF.font = '10px monospace';
+            ctxSRF.fillText("Kích thích RF", 215, 20);
+            ctxSRF.fillStyle = 'var(--color-forward)';
+            ctxSRF.fillText("V_out", 525, 75);
+
+            // PATH ANIMATION RENDERS FOR RF
+            // 1. Excitation RF input route running down to tank coil
+            animateFlowParticles(ctxSRF, [{x: 210, y: 25}, {x: 210, y: 115}], 'rf-excitation', 'var(--color-rf)', 1.5);
+            // 2. Forward route running horizontally through processor blocks
+            let pathForward = [{x: 210, y: 90}, {x: 270, y: 90}, {x: 320, y: 87}, {x: 345, y: 87}, {x: 395, y: 87}, {x: 430, y: 87}, {x: 530, y: 87}];
+            animateFlowParticles(ctxSRF, pathForward, 'rf-forward', 'var(--color-forward)', 1.2);
+
+            // 3. FLL feedback routes (Actively drawn only if FLL flag checked)
+            if(fllEnabled) {
+                let pathFLL = [{x: 495, y: 87}, {x: 495, y: 180}, {x: 415, y: 180}];
+                animateFlowParticles(ctxSRF, pathFLL, 'rf-fll', 'var(--color-feedback)', 1.4);
+                
+                let modToTankPath = [{x: 345, y: 177}, {x: 285, y: 177}, {x: 285, y: 140}, {x: 222, y: 140}];
+                animateFlowParticles(ctxSRF, modToTankPath, 'rf-excitation', 'var(--color-feedback)', 1);
+            }
+        }
+
+        // --- RENDER SCHEMATIC FOR DC SQUID ---
+        function drawDCSchematic(phiTotalDC) {
+            ctxSDC.clearRect(0, 0, cvSchemDC.width, cvSchemDC.height);
+
+            // Cold Finger cryogenic area box
+            ctxSDC.strokeStyle = '#1f2937';
+            ctxSDC.fillStyle = 'rgba(17, 24, 39, 0.4)';
+            ctxSDC.lineWidth = 1.5;
+            ctxSDC.beginPath();
+            ctxSDC.roundRect(15, 50, 230, 180, 8);
+            ctxSDC.fill();
+            ctxSDC.stroke();
+            ctxSDC.fillStyle = '#4b5563';
+            ctxSDC.font = '10px sans-serif';
+            ctxSDC.fillText("Vỏ bọc làm lạnh", 25, 65);
+
+            // Pickup loop assembly
+            ctxSDC.strokeStyle = '#9ca3af';
+            ctxSDC.lineWidth = 2;
+            ctxSDC.beginPath();
+            ctxSDC.arc(60, 140, 30, 0, Math.PI*2);
+            ctxSDC.stroke();
+            ctxSDC.fillStyle = '#9ca3af';
+            ctxSDC.fillText("Cuộn phát hiện", 25, 215);
+
+            // Link to inside loop coupler coil
+            ctxSDC.beginPath();
+            ctxSDC.moveTo(90, 135); ctxSDC.lineTo(125, 135);
+            ctxSDC.moveTo(90, 145); ctxSDC.lineTo(125, 145);
+            ctxSDC.stroke();
+            drawCoilInductor(ctxSDC, 125, 120, 40, 4, '#eab308');
+
+            // DC SQUID symmetric ring layout (2 JJ Crosses)
+            ctxSDC.strokeStyle = '#ffffff';
+            ctxSDC.lineWidth = 2.5;
+            ctxSDC.beginPath();
+            ctxSDC.arc(165, 140, 20, 0, Math.PI*2);
+            ctxSDC.stroke();
+            drawJJCross(ctxSDC, 145, 140); // Junction 1 (Left branch)
+            drawJJCross(ctxSDC, 185, 140); // Junction 2 (Right branch)
+            ctxSDC.fillStyle = '#ffffff';
+            ctxSDC.font = 'bold 9px sans-serif';
+            ctxSDC.fillText("DC Vòng", 165, 140);
+
+            // Feedback Coil Inductor adjacent to DC ring (for FLL compensation magnetic fields)
+            drawCoilInductor(ctxSDC, 205, 115, 50, 5, 'var(--color-feedback)');
+            ctxSDC.beginPath(); ctxSDC.moveTo(205, 165); ctxSDC.lineTo(205, 185); ctxSDC.stroke();
+            ctxSDC.beginPath(); ctxSDC.moveTo(198, 185); ctxSDC.lineTo(212, 185); ctxSDC.stroke(); // small ground mass
+
+            // Core schematic blocks for forwarding
+            drawSchematicBlock(ctxSDC, 280, 122, 55, 35, "Amp", 'var(--color-forward)');
+            drawSchematicBlock(ctxSDC, 375, 122, 65, 35, "Tách pha", 'var(--color-forward)');
+            drawSchematicBlock(ctxSDC, 375, 60, 65, 35, "Bộ điều chế");
+
+            // Static interconnect path links
+            ctxSDC.strokeStyle = '#374151';
+            ctxSDC.beginPath();
+            ctxSDC.moveTo(165, 25); ctxSDC.lineTo(165, 120);  // Bias input line down to SQUID node
+            ctxSDC.moveTo(165, 160); ctxSDC.lineTo(165, 190); // bottom loop straight out to ground
+            ctxSDC.stroke();
+            // Symmetric ground flatbars
+            ctxSDC.beginPath(); ctxSDC.moveTo(155, 190); ctxSDC.lineTo(175, 190); ctxSDC.stroke();
+
+            // Wiring path branching out forward to Amplifier step
+            ctxSDC.beginPath();
+            ctxSDC.moveTo(165, 95); ctxSDC.lineTo(280, 95); ctxSDC.lineTo(280, 140);
+            ctxSDC.stroke();
+            
+            // Connecting Amp -> Phase detector -> Vout
+            ctxSDC.beginPath();
+            ctxSDC.moveTo(335, 140); ctxSDC.lineTo(375, 140);
+            ctxSDC.moveTo(440, 140); ctxSDC.lineTo(530, 140); // Vout line terminus
+            ctxSDC.stroke();
+
+            // Inter-connection links for Modulator reference feed
+            ctxSDC.beginPath();
+            ctxSDC.moveTo(410, 95); ctxSDC.lineTo(410, 122);
+            ctxSDC.stroke();
+
+            // Visual Glowing Node indicator exactly at the tap point (Ngã Ba)
+            ctxSDC.fillStyle = Math.abs(Math.sin(timeGlobal * 0.15)) > 0.4 ? 'var(--color-rf)' : 'var(--color-forward)';
+            ctxSDC.beginPath();
+            ctxSDC.arc(165, 95, 4.5, 0, Math.PI*2);
+            ctxSDC.fill();
+
+            ctxSDC.fillStyle = 'var(--color-dc)';
+            ctxSDC.font = '10px monospace';
+            ctxSDC.fillText("Dòng Bias (Ib)", 175, 20);
+            ctxSDC.style = 'var(--color-forward)';
+            ctxSDC.fillStyle = 'var(--color-forward)';
+            ctxSDC.fillText("V_out", 525, 130);
+
+            // DYNAMIC FLOW ANIMATION CHANNELS FOR DC SQUID
+            // 1. DC Current continuous feeding bias line input path
+            animateFlowParticles(ctxSDC, [{x: 165, y: 25}, {x: 165, y: 120}], 'dc-bias', 'var(--color-dc)', 1);
+
+            // 2. Forward running path data flow tracking from Node tap point through modules
+            let pathDCForward = [{x: 165, y: 95}, {x: 280, y: 95}, {x: 280, y: 140}, {x: 335, y: 140}, {x: 375, y: 140}, {x: 530, y: 140}];
+            animateFlowParticles(ctxSDC, pathDCForward, 'dc-forward', 'var(--color-forward)', 1.2);
+
+            // 3. FLL feedback loop wire channel routing via Resistor node back to compensation coil
+            if(fllEnabled) {
+                let pathDCFeedback = [{x: 480, y: 140}, {x: 480, y: 205}, {x: 205, y: 205}, {x: 205, y: 165}];
+                animateFlowParticles(ctxSDC, pathDCFeedback, 'dc-fll', 'var(--color-feedback)', 1.5);
+                
+                // Draw physical feedback Resistor graphic component block placeholder
+                ctxSDC.fillStyle = '#1e293b';
+                ctxSDC.strokeStyle = 'var(--color-feedback)';
+                ctxSDC.fillRect(320, 198, 25, 14);
+                ctxSDC.strokeRect(320, 198, 25, 14);
+                ctxSDC.fillStyle = '#ffffff'; ctxSDC.font = '9px monospace'; ctxSDC.fillText("R", 332, 205);
+            }
+        }
+
+        // --- OSCILLOSCOPE ROLL GRIDS AND PLOTS ---
+        function drawOscilloscope(ctx, cv, historyFlux, historyVout, fluxColor, voutColor) {
+            ctx.clearRect(0, 0, cv.width, cv.height);
+
+            // Background grid mesh lines
+            ctx.strokeStyle = '#111827';
+            ctx.lineWidth = 1;
+            
+            // vertical grid hashes
+            for(let x = 0; x < cv.width; x += 40) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke();
+            }
+            // horizontal grid hashes
+            for(let y = 0; y < cv.height; y += 30) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke();
+            }
+
+            // Zero line center reference axis mark
+            ctx.strokeStyle = '#374151';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(0, cv.height / 2);
+            ctx.lineTo(cv.width, cv.height / 2);
+            ctx.stroke();
+
+            let totalPoints = historyFlux.length;
+            let dx = cv.width / (maxHistoryPoints - 1);
+
+            // Function to render trace lines smoothly
+            function drawTrace(history, color, scale, offset) {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                
+                let firstY = cv.height / 2 - (history[0] * scale) + offset;
+                ctx.moveTo(0, firstY);
+
+                for(let i = 1; i < totalPoints; i++) {
+                    let lx = i * dx;
+                    let ly = cv.height / 2 - (history[i] * scale) + offset;
+                    ctx.lineTo(lx, ly);
+                }
+                ctx.stroke();
+            }
+
+            // Render Flux stream (Pink/Red color) and Voltage response stream (Sky Blue color)
+            // Scaling multipliers carefully computed to match image constraints comfortably
+            drawTrace(historyFlux, fluxColor, 25, 0);
+            drawTrace(historyVout, voutColor, 35, 15); 
+        }
+
+        // --- MAIN SIMULATION COMPUTATION ENGINE LOOP ---
+        function simulationStep() {
+            timeGlobal++;
+
+            let targetTotalFlux = bExt;
+            let calculatedVout = 0;
+
+            if (fllEnabled) {
+                // Inside active FLL locked loops: 
+                // Feedback magnetic field instantly counters bExt -> Total interior flux driven to absolute zero
+                targetTotalFlux = 0;
+                // Vout transfers to a perfect direct linear relationship tracking external inputs proportionally
+                calculatedVout = bExt * 0.8;
+            } else {
+                // Free running mode without FLL feedback: 
+                // Internal flux equals external input field directly
+                targetTotalFlux = bExt;
+                // Classical SQUID Voltage-to-Flux relationship: Non-linear periodic cosine mapping response!
+                calculatedVout = Math.cos(bExt * Math.PI) * 0.7;
+            }
+
+            // Introduce slight micro-noise to make rendering look raw and organic like a real hardware oscilloscope
+            let hardwareNoise = (Math.random() - 0.5) * 0.02;
+            targetTotalFlux += hardwareNoise * 0.2;
+            calculatedVout += hardwareNoise;
+
+            // Update local numeric text string fields on the dashboard layout metrics
+            rfTotalFluxTxt.innerText = `${targetTotalFlux.toFixed(2)} Φ₀`;
+            dcTotalFluxTxt.innerText = `${targetTotalFlux.toFixed(2)} Φ₀`;
+            
+            // Scale and map voltage outputs safely to non-negative clean viewport display thresholds (e.g. baseline centered at +1.2V)
+            let displayVoutRF = 1.20 + calculatedVout;
+            let displayVoutDC = 1.20 + calculatedVout;
+            rfVoutTxt.innerText = `${displayVoutRF.toFixed(2)} V`;
+            dcVoutTxt.innerText = `${displayVoutDC.toFixed(2)} V`;
+
+            // Push records into oscilloscope timeline history queues
+            rfFluxHistory.push(targetTotalFlux);
+            rfVoutHistory.push(calculatedVout);
+            dcFluxHistory.push(targetTotalFlux);
+            dcVoutHistory.push(calculatedVout);
+
+            if(rfFluxHistory.length > maxHistoryPoints) rfFluxHistory.shift();
+            if(rfVoutHistory.length > maxHistoryPoints) rfVoutHistory.shift();
+            if(dcFluxHistory.length > maxHistoryPoints) dcFluxHistory.shift();
+            if(dcVoutHistory.length > maxHistoryPoints) dcVoutHistory.shift();
+
+            // Run structural drawing procedures
+            drawRFSchematic(targetTotalFlux);
+            drawDCSchematic(targetTotalFlux);
+
+            drawOscilloscope(ctxORF, cvOscRF, rfFluxHistory, rfVoutHistory, 'var(--color-rf)', 'var(--color-dc)');
+            drawOscilloscope(ctxODC, cvOscDC, dcFluxHistory, dcVoutHistory, 'var(--color-rf)', 'var(--color-dc)');
+
+            // Request next continuous frame slice
+            requestAnimationFrame(simulationStep);
+        }
+
+        // Bootstrapping Initializations
+        initParticles();
+        simulationStep();
+    </script>
+</body>
+</html>
